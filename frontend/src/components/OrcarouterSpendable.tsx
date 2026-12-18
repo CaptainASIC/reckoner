@@ -5,7 +5,7 @@
 
 import { formatUSD } from '../utils/format';
 
-import { isFiniteNumber } from '../utils/orcarouterDisplay';
+import { isFiniteNumber } from '../utils/finiteNumber';
 
 export function OrcarouterSpendable({ raw }: { raw: Record<string, unknown> }) {
   const spendable = raw.spendable_usd;

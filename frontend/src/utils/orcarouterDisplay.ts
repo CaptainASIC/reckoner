@@ -2,9 +2,7 @@
  * Whether the Orcarouter card should show spendable USD.
  */
 
-export function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
+import { isFiniteNumber } from './finiteNumber';
 
 export function showsOrcarouterSpendable(
   providerId: string,

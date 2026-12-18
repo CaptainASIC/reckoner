@@ -5,6 +5,8 @@
  * When raw_data.sites is an object, only sites is read.
  */
 
+import { isFiniteNumber } from './finiteNumber';
+
 export type CivitaiSiteView =
   | {
       kind: 'colors';
@@ -28,10 +30,6 @@ const SITE_KEYS = ['civitai.com', 'civitai.red'] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
 }
 
 /** Civitai layout when sites is an object, top-level yellow is a number, or accounts is a list. */

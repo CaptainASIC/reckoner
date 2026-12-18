@@ -108,7 +108,7 @@ class OrcaRouterProvider(BaseProvider):
 
         raw, error = _parse_balance(resp)
         if raw is None:
-            return self._error_snapshot(error)
+            return self._error_snapshot(error or "OrcaRouter returned an unexpected response")
 
         return self._make_snapshot(
             balance_usd=float(raw["wallet_usd"]),

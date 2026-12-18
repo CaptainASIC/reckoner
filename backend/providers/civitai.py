@@ -22,6 +22,7 @@ import logging
 import math
 import time
 import urllib.parse
+from typing import TypeGuard
 
 import httpx
 
@@ -42,7 +43,7 @@ _AUTHED_INPUT = urllib.parse.quote('{"json":{"authed":true}}')
 _COLORS = ("yellow", "blue", "green")
 
 
-def _is_number(value: object) -> bool:
+def _is_number(value: object) -> TypeGuard[int | float]:
     """True for a finite int or float. Booleans are not treated as numbers."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False

@@ -107,6 +107,60 @@ class CivitAIProvider(BaseProvider):
         logger.debug(f"[CivitAI] {site} {procedure} failed: {reason}")
         return None, reason
 
+    @staticmethod
+    def _attempt_reason(resp: httpx.Response | None, reason: str | None) -> str:
+        """Fixed reason for one failed attempt: transport reason, HTTP status, or unexpected shape."""
+        if resp is None:
+            return reason or "network error"
+        if resp.status_code != 200:
+            return f"HTTP {resp.status_code}"
+        return "unexpected response"
+
+    @staticmethod
+    def _breakdown_reading(resp: httpx.Response | None) -> tuple[dict, float] | None:
+        """Parse a buzz.getBuzzAccount response. None unless it is 200 with the breakdown shape."""
+        if resp is None or resp.status_code != 200:
+            return None
+        inner = _trpc_json(resp)
+        # Shape: {"blue": N, "green": N, "yellow": N}. All three must be
+        # finite numbers; a missing color is not filled with 0.
+        if not (isinstance(inner, dict) and all(_is_number(inner.get(c)) for c in _COLORS)):
+            return None
+        yellow, blue, green = (inner[c] for c in _COLORS)
+        record = {
+            "status": "ok",
+            "endpoint": "buzz.getBuzzAccount",
+            "yellow": yellow,
+            "blue": blue,
+            "green": green,
+        }
+        return record, float(yellow + blue + green)
+
+    @staticmethod
+    def _fallback_reading(resp: httpx.Response | None) -> tuple[dict, float] | None:
+        """Parse a buzz.getUserAccount response. None unless it is 200 with a non-empty account list."""
+        if resp is None or resp.status_code != 200:
+            return None
+        accounts = _trpc_json(resp)
+        # Shape: [{"id": N, "balance": N, "lifetimeBalance": N, "accountType": "yellow"}, ...]
+        if not (
+            isinstance(accounts, list)
+            and accounts
+            and all(isinstance(a, dict) for a in accounts)
+            and all(_is_number(a.get("balance", 0)) for a in accounts)
+            and all(_is_number(a.get("lifetimeBalance", 0)) for a in accounts)
+        ):
+            return None
+        total_buzz = sum(a.get("balance", 0) for a in accounts)
+        lifetime = sum(a.get("lifetimeBalance", 0) for a in accounts)
+        record = {
+            "status": "ok",
+            "endpoint": "buzz.getUserAccount",
+            "accounts": accounts,
+            "lifetime_balance": lifetime,
+        }
+        return record, float(total_buzz)
+
     async def _read_site(
         self, client: httpx.AsyncClient, site: str, cookie: str
     ) -> tuple[dict, float | None]:
@@ -116,52 +170,17 @@ class CivitAIProvider(BaseProvider):
 
         # Try getBuzzAccount first (has per-type breakdown)
         resp, reason = await self._get(client, site, "buzz.getBuzzAccount", headers)
-        if resp is None:
-            reasons.append(reason or "network error")
-        elif resp.status_code != 200:
-            reasons.append(f"HTTP {resp.status_code}")
-        else:
-            inner = _trpc_json(resp)
-            # Shape: {"blue": N, "green": N, "yellow": N}. All three must be
-            # finite numbers; a missing color is not filled with 0.
-            if isinstance(inner, dict) and all(_is_number(inner.get(c)) for c in _COLORS):
-                yellow, blue, green = (inner[c] for c in _COLORS)
-                record = {
-                    "status": "ok",
-                    "endpoint": "buzz.getBuzzAccount",
-                    "yellow": yellow,
-                    "blue": blue,
-                    "green": green,
-                }
-                return record, float(yellow + blue + green)
-            reasons.append("unexpected response")
+        reading = self._breakdown_reading(resp)
+        if reading is not None:
+            return reading
+        reasons.append(self._attempt_reason(resp, reason))
 
         # Fallback: getUserAccount (returns list of accounts)
         resp, reason = await self._get(client, site, "buzz.getUserAccount", headers)
-        if resp is None:
-            reasons.append(reason or "network error")
-        elif resp.status_code != 200:
-            reasons.append(f"HTTP {resp.status_code}")
-        else:
-            accounts = _trpc_json(resp)
-            # Shape: [{"id": N, "balance": N, "lifetimeBalance": N, "accountType": "yellow"}, ...]
-            if (
-                isinstance(accounts, list)
-                and accounts
-                and all(isinstance(a, dict) for a in accounts)
-                and all(_is_number(a.get("balance", 0)) for a in accounts)
-                and all(_is_number(a.get("lifetimeBalance", 0)) for a in accounts)
-            ):
-                total_buzz = sum(a.get("balance", 0) for a in accounts)
-                lifetime = sum(a.get("lifetimeBalance", 0) for a in accounts)
-                record = {
-                    "status": "ok",
-                    "endpoint": "buzz.getUserAccount",
-                    "accounts": accounts,
-                    "lifetime_balance": lifetime,
-                }
-                return record, float(total_buzz)
-            reasons.append("unexpected response")
+        reading = self._fallback_reading(resp)
+        if reading is not None:
+            return reading
+        reasons.append(self._attempt_reason(resp, reason))
 
         # Prefer an HTTP status or transport reason over "unexpected response".
         fixed = next((r for r in reasons if r != "unexpected response"), "unexpected response")

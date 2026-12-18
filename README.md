@@ -302,6 +302,7 @@ reckoner/
 │   └── providers/            # One file per service
 │       ├── base.py           # Abstract base class
 │       ├── openrouter.py
+│       ├── orcarouter.py
 │       ├── openai.py
 │       ├── anthropic.py
 │       ├── xai.py

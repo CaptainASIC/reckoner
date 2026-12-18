@@ -9,7 +9,7 @@ export type CivitaiSiteView =
   | {
       kind: 'colors';
       site: string;
-      yellow: number;
+      yellow: number | null;
       blue: number | null;
       green: number | null;
     }
@@ -61,10 +61,30 @@ function viewFromColors(site: string, source: Record<string, unknown>): CivitaiS
   return {
     kind: 'colors',
     site,
-    yellow: source.yellow as number,
+    // Legacy snapshots reach here only when top-level yellow is a number,
+    // including NaN or Infinity.
+    yellow: typeof source.yellow === 'number' ? source.yellow : null,
     blue: isFiniteNumber(source.blue) ? source.blue : null,
     green: isFiniteNumber(source.green) ? source.green : null,
   };
+}
+
+function viewFromSiteColors(site: string, source: Record<string, unknown>): CivitaiSiteView {
+  return {
+    kind: 'colors',
+    site,
+    yellow: isFiniteNumber(source.yellow) ? source.yellow : null,
+    blue: isFiniteNumber(source.blue) ? source.blue : null,
+    green: isFiniteNumber(source.green) ? source.green : null,
+  };
+}
+
+function hasFiniteColor(source: Record<string, unknown>): boolean {
+  return (
+    isFiniteNumber(source.yellow) ||
+    isFiniteNumber(source.blue) ||
+    isFiniteNumber(source.green)
+  );
 }
 
 function viewFromAccounts(site: string, accounts: unknown[]): CivitaiSiteView {
@@ -82,7 +102,7 @@ function viewFromSite(site: string, value: unknown): CivitaiSiteView {
     return unavailable(site, reason);
   }
   if (value.status !== 'ok') return unavailable(site, 'not reported');
-  if (isFiniteNumber(value.yellow)) return viewFromColors(site, value);
+  if (hasFiniteColor(value)) return viewFromSiteColors(site, value);
   if (Array.isArray(value.accounts)) return viewFromAccounts(site, value.accounts);
   return unavailable(site, 'unexpected response');
 }

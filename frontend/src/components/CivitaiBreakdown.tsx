@@ -27,10 +27,15 @@ function ColorFigure({
 }
 
 function SiteColors({ view }: { view: Extract<CivitaiSiteView, { kind: 'colors' }> }) {
-  const total = view.yellow + (view.blue ?? 0) + (view.green ?? 0);
+  const yellow = view.yellow;
+  // Blue and green are already finite or null. Yellow is null only when a site omitted it.
+  // A legacy NaN or Infinity yellow stays in the total, as before.
+  const total = (yellow ?? 0) + (view.blue ?? 0) + (view.green ?? 0);
   return (
     <div className="space-y-3">
-      <ColorFigure label="Yellow Buzz" value={view.yellow} className="text-amber-400" large />
+      {yellow !== null && (
+        <ColorFigure label="Yellow Buzz" value={yellow} className="text-amber-400" large />
+      )}
       <div className="grid grid-cols-2 gap-3">
         {view.blue !== null && (
           <ColorFigure label="Blue Buzz" value={view.blue} className="text-blue-400" />

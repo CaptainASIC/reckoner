@@ -9,7 +9,7 @@
 <h1 align="center">Reckoner</h1>
 
 <p align="center">
-  A fast, single-page dashboard for monitoring AI service credits, cloud billing, and account balances across OpenRouter, OpenAI, Anthropic, xAI, Mistral, Groq, Manus, Plaud, CivitAI, Railway, Neon, RunPod, mem0, AWS, GCP, Vercel, and more.
+  A fast, single-page dashboard for monitoring AI service credits, cloud billing, and account balances across OpenRouter, OrcaRouter, OpenAI, Anthropic, xAI, Mistral, Groq, Manus, Plaud, CivitAI, Railway, Neon, RunPod, mem0, AWS, GCP, Vercel, and more.
 </p>
 
 <p align="center">
@@ -112,7 +112,8 @@ Distributed through the [App Store](https://apps.apple.com/app/id6760984949) onl
 | **Manus** | AI | JWT Bearer Token | Monthly credits, daily refresh, add-on balance |
 | **Gemini** | AI | API Key | Key validity only (no balance endpoint) |
 || **Plaud** | AI/Tools | JWT Bearer Token | Recording stats (files, hours, transcription) |
-|| **CivitAI** | AI | Session Cookie | Buzz credit balance |
+| **OrcaRouter** | AI | API Key | Workspace wallet balance (USD); spendable amount when it is lower |
+|| **CivitAI** | AI | Session Cookie | Buzz balances for civitai.com and civitai.red, shown separately |
 || **Perplexity** | AI | Session Cookie | Credit balance + spend |
 | **Railway** | Cloud | Account API Token | Credit balance + current billing period spend |
 | **Vercel** | Cloud | Personal Access Token | Account details |
@@ -197,6 +198,10 @@ Click the ⚙️ icon on any provider card to configure credentials directly in 
 2. Create an API key
 3. Set `OPENROUTER_API_KEY`
 
+### OrcaRouter
+1. Sign in at [orcarouter.ai](https://orcarouter.ai) and create an API key from your dashboard (see [Get an API key](https://docs.orcarouter.ai/getting-started/get-api-key))
+2. Set `ORCAROUTER_API_KEY`
+
 ### OpenAI
 1. Go to [platform.openai.com/api-keys](https://platform.openai.com/api-keys) for a standard key
 2. Optionally, go to [platform.openai.com/settings/organization/admin-keys](https://platform.openai.com/settings/organization/admin-keys) for an Admin key
@@ -228,6 +233,8 @@ Click the ⚙️ icon on any provider card to configure credentials directly in 
 4. Set `PLAUD_API_KEY` — token is valid for ~5 months
 
 ### CivitAI
+CivitAI is one provider. It reads both [civitai.com](https://civitai.com) and [civitai.red](https://civitai.red), and the dashboard shows the two sites separately.
+
 1. Log in to [civitai.com](https://civitai.com)
 2. Open DevTools (F12) → Application → Cookies
 3. Copy the full Cookie header string (at minimum the `__Secure-civitai-token` cookie)

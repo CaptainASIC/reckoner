@@ -74,6 +74,7 @@ const PROVIDER_COLORS: Record<string, string> = {
   aws:        'from-orange-400 to-yellow-500',
   gcp:        'from-blue-400 to-red-400',
   civitai:    'from-blue-500 to-cyan-500',
+  orcarouter: 'from-indigo-500 to-sky-600',
 };
 
 function ProviderLogo({ id, name }: { id: string; name: string }) {

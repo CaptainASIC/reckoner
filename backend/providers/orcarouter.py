@@ -3,11 +3,15 @@ OrcaRouter provider - fetches the workspace wallet balance.
 
 Endpoint:
   GET https://api.orcarouter.ai/v1/tools/balance
+    Requires: Orca API key, sent as ``Authorization: Bearer``.
+
+Field meanings below are from the OrcaRouter "Pricing & billing" docs,
+https://docs.orcarouter.ai/agent-infra/tools/pricing-and-billing, read on
+2026-12-19. The balance endpoint itself was not called.
     → data.wallet_usd            (USD, workspace wallet balance; can be 0 or negative)
     → data.spendable_usd         (USD a run may take right now)
     → data.agent_month_left_usd  (present only when an agent monthly cap is set)
     → data.run_left_usd          (present only with an X-Orca-Run-Ref header and run budget)
-    Requires: Orca API key, sent as ``Authorization: Bearer``.
 
 The main balance is ``wallet_usd``. The other figures are kept in ``raw_data``.
 """

@@ -33,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 # Sites read by this provider. The first one is the civitai.com reading that
 # older snapshots and the top-level raw_data fields describe.
+# Same site ids, in the same order, as SITE_KEYS in
+# frontend/src/utils/civitaiDisplay.ts.
 CIVITAI_SITES = ("civitai.com", "civitai.red")
 PRIMARY_SITE = "civitai.com"
 COOKIE_NAME = "__Secure-civitai-token"

@@ -26,6 +26,8 @@ export type CivitaiSiteView =
       reason: string;
     };
 
+// Same site ids, in the same order, as CIVITAI_SITES in
+// backend/providers/civitai.py.
 const SITE_KEYS = ['civitai.com', 'civitai.red'] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

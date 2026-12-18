@@ -25,7 +25,7 @@ import urllib.parse
 
 import httpx
 
-from models.schemas import BalanceSnapshot, ProviderCredentials
+from models.schemas import BalanceSnapshot
 from providers.base import BaseProvider
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,91 @@ def _trpc_json(resp: httpx.Response) -> object:
         return None
 
 
+def _normalize_cookie(raw: str) -> str:
+    """Ensure the cookie string contains the expected cookie name.
+
+    Users may paste just the token value or the full
+    ``__Secure-civitai-token=<value>`` string.
+    """
+    raw = raw.strip()
+    if COOKIE_NAME in raw:
+        return raw
+    return f"{COOKIE_NAME}={raw}"
+
+
+def _headers(site: str, cookie: str) -> dict:
+    return {
+        "Cookie": cookie,
+        "Accept": "*/*",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+        "Referer": f"https://{site}/user/buzz-dashboard",
+        "x-client": "web",
+        "x-client-date": str(int(time.time() * 1000)),
+    }
+
+
+def _attempt_reason(resp: httpx.Response | None, reason: str | None) -> str:
+    """Fixed reason for one failed attempt.
+
+    The transport reason, the HTTP status, or unexpected shape.
+    """
+    if resp is None:
+        return reason or "network error"
+    if resp.status_code != 200:
+        return f"HTTP {resp.status_code}"
+    return "unexpected response"
+
+
+def _breakdown_reading(resp: httpx.Response | None) -> tuple[dict, float] | None:
+    """Parse a buzz.getBuzzAccount response.
+
+    None unless it is 200 and the payload is a dict with at least one of yellow,
+    blue, and green a finite number. A color that is absent, or present but not a
+    finite number, is stored as null and left out of the site total.
+    """
+    if resp is None or resp.status_code != 200:
+        return None
+    inner = _trpc_json(resp)
+    if not isinstance(inner, dict):
+        return None
+    colors = {c: inner.get(c) for c in _COLORS}
+    finite = [v for v in colors.values() if _is_number(v)]
+    if not finite:
+        return None
+    record: dict = {"status": "ok", "endpoint": "buzz.getBuzzAccount"}
+    record.update({c: (v if _is_number(v) else None) for c, v in colors.items()})
+    return record, float(sum(finite))
+
+
+def _fallback_reading(resp: httpx.Response | None) -> tuple[dict, float] | None:
+    """Parse a buzz.getUserAccount response.
+
+    None unless it is 200 with a non-empty list of dicts and at least one account
+    has a finite balance. The site total sums the finite balances only. A missing
+    or non-finite lifetimeBalance counts as 0 in lifetime_balance.
+    """
+    if resp is None or resp.status_code != 200:
+        return None
+    accounts = _trpc_json(resp)
+    # Shape: [{"id": N, "balance": N, "lifetimeBalance": N, "accountType": "yellow"}, ...]
+    if not (isinstance(accounts, list) and accounts and all(isinstance(a, dict) for a in accounts)):
+        return None
+    balances = [a.get("balance") for a in accounts if _is_number(a.get("balance"))]
+    if not balances:
+        return None
+    lifetime = sum(
+        a["lifetimeBalance"] if _is_number(a.get("lifetimeBalance")) else 0 for a in accounts
+    )
+    record = {
+        "status": "ok",
+        "endpoint": "buzz.getUserAccount",
+        "accounts": accounts,
+        "lifetime_balance": lifetime,
+    }
+    return record, float(sum(balances))
+
+
 class CivitAIProvider(BaseProvider):
     """CivitAI Buzz credits provider (session-based), reading civitai.com and civitai.red."""
 
@@ -67,30 +152,6 @@ class CivitAIProvider(BaseProvider):
 
     def is_configured(self) -> bool:
         return bool(self.credentials.session_cookie)
-
-    @staticmethod
-    def _normalize_cookie(raw: str) -> str:
-        """Ensure the cookie string contains the expected cookie name.
-
-        Users may paste just the token value or the full
-        ``__Secure-civitai-token=<value>`` string.
-        """
-        raw = raw.strip()
-        if COOKIE_NAME in raw:
-            return raw
-        return f"{COOKIE_NAME}={raw}"
-
-    @staticmethod
-    def _headers(site: str, cookie: str) -> dict:
-        return {
-            "Cookie": cookie,
-            "Accept": "*/*",
-            "Content-Type": "application/json",
-            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
-            "Referer": f"https://{site}/user/buzz-dashboard",
-            "x-client": "web",
-            "x-client-date": str(int(time.time() * 1000)),
-        }
 
     async def _get(
         self, client: httpx.AsyncClient, site: str, procedure: str, headers: dict
@@ -107,80 +168,26 @@ class CivitAIProvider(BaseProvider):
         logger.debug(f"[CivitAI] {site} {procedure} failed: {reason}")
         return None, reason
 
-    @staticmethod
-    def _attempt_reason(resp: httpx.Response | None, reason: str | None) -> str:
-        """Fixed reason for one failed attempt: transport reason, HTTP status, or unexpected shape."""
-        if resp is None:
-            return reason or "network error"
-        if resp.status_code != 200:
-            return f"HTTP {resp.status_code}"
-        return "unexpected response"
-
-    @staticmethod
-    def _breakdown_reading(resp: httpx.Response | None) -> tuple[dict, float] | None:
-        """Parse a buzz.getBuzzAccount response. None unless it is 200 with the breakdown shape."""
-        if resp is None or resp.status_code != 200:
-            return None
-        inner = _trpc_json(resp)
-        # Shape: {"blue": N, "green": N, "yellow": N}. All three must be
-        # finite numbers; a missing color is not filled with 0.
-        if not (isinstance(inner, dict) and all(_is_number(inner.get(c)) for c in _COLORS)):
-            return None
-        yellow, blue, green = (inner[c] for c in _COLORS)
-        record = {
-            "status": "ok",
-            "endpoint": "buzz.getBuzzAccount",
-            "yellow": yellow,
-            "blue": blue,
-            "green": green,
-        }
-        return record, float(yellow + blue + green)
-
-    @staticmethod
-    def _fallback_reading(resp: httpx.Response | None) -> tuple[dict, float] | None:
-        """Parse a buzz.getUserAccount response. None unless it is 200 with a non-empty account list."""
-        if resp is None or resp.status_code != 200:
-            return None
-        accounts = _trpc_json(resp)
-        # Shape: [{"id": N, "balance": N, "lifetimeBalance": N, "accountType": "yellow"}, ...]
-        if not (
-            isinstance(accounts, list)
-            and accounts
-            and all(isinstance(a, dict) for a in accounts)
-            and all(_is_number(a.get("balance", 0)) for a in accounts)
-            and all(_is_number(a.get("lifetimeBalance", 0)) for a in accounts)
-        ):
-            return None
-        total_buzz = sum(a.get("balance", 0) for a in accounts)
-        lifetime = sum(a.get("lifetimeBalance", 0) for a in accounts)
-        record = {
-            "status": "ok",
-            "endpoint": "buzz.getUserAccount",
-            "accounts": accounts,
-            "lifetime_balance": lifetime,
-        }
-        return record, float(total_buzz)
-
     async def _read_site(
         self, client: httpx.AsyncClient, site: str, cookie: str
     ) -> tuple[dict, float | None]:
         """Read one site. Returns (site record, site total) with total None when unavailable."""
-        headers = self._headers(site, cookie)
+        headers = _headers(site, cookie)
         reasons: list[str] = []
 
         # Try getBuzzAccount first (has per-type breakdown)
         resp, reason = await self._get(client, site, "buzz.getBuzzAccount", headers)
-        reading = self._breakdown_reading(resp)
+        reading = _breakdown_reading(resp)
         if reading is not None:
             return reading
-        reasons.append(self._attempt_reason(resp, reason))
+        reasons.append(_attempt_reason(resp, reason))
 
         # Fallback: getUserAccount (returns list of accounts)
         resp, reason = await self._get(client, site, "buzz.getUserAccount", headers)
-        reading = self._fallback_reading(resp)
+        reading = _fallback_reading(resp)
         if reading is not None:
             return reading
-        reasons.append(self._attempt_reason(resp, reason))
+        reasons.append(_attempt_reason(resp, reason))
 
         # Prefer an HTTP status or transport reason over "unexpected response".
         fixed = next((r for r in reasons if r != "unexpected response"), "unexpected response")
@@ -191,7 +198,7 @@ class CivitAIProvider(BaseProvider):
         if not self.is_configured():
             return self._unconfigured_snapshot()
 
-        cookie = self._normalize_cookie(self.credentials.session_cookie)
+        cookie = _normalize_cookie(self.credentials.session_cookie)
         client = await self.get_client()
 
         results = await asyncio.gather(

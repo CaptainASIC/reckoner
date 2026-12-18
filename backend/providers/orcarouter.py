@@ -32,6 +32,36 @@ def _is_number(value: object) -> bool:
     return math.isfinite(value)
 
 
+def _parse_balance(resp: httpx.Response) -> tuple[dict | None, str | None]:
+    """Validate and parse a 200 balance response.
+
+    Returns (raw_data, None), or (None, error message) when the response is not usable.
+    """
+    try:
+        payload = resp.json()
+    except ValueError:
+        return None, "OrcaRouter returned an unexpected response"
+
+    if not isinstance(payload, dict):
+        return None, "OrcaRouter returned an unexpected response"
+    if payload.get("success") is False:
+        return None, "OrcaRouter reported an unsuccessful balance response"
+
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None, "OrcaRouter response is missing balance data"
+
+    wallet = data.get("wallet_usd")
+    if not _is_number(wallet):
+        return None, "OrcaRouter response has no numeric wallet_usd"
+
+    raw: dict = {"wallet_usd": wallet}
+    for field in _RAW_FIELDS:
+        if field in data:
+            raw[field] = data[field]
+    return raw, None
+
+
 class OrcaRouterProvider(BaseProvider):
     """OrcaRouter workspace wallet balance provider."""
 
@@ -72,31 +102,12 @@ class OrcaRouterProvider(BaseProvider):
         if resp.status_code != 200:
             return self._error_snapshot(f"OrcaRouter returned HTTP {resp.status_code}")
 
-        try:
-            payload = resp.json()
-        except ValueError:
-            return self._error_snapshot("OrcaRouter returned an unexpected response")
-
-        if not isinstance(payload, dict):
-            return self._error_snapshot("OrcaRouter returned an unexpected response")
-        if payload.get("success") is False:
-            return self._error_snapshot("OrcaRouter reported an unsuccessful balance response")
-
-        data = payload.get("data")
-        if not isinstance(data, dict):
-            return self._error_snapshot("OrcaRouter response is missing balance data")
-
-        wallet = data.get("wallet_usd")
-        if not _is_number(wallet):
-            return self._error_snapshot("OrcaRouter response has no numeric wallet_usd")
-
-        raw: dict = {"wallet_usd": wallet}
-        for field in _RAW_FIELDS:
-            if field in data:
-                raw[field] = data[field]
+        raw, error = _parse_balance(resp)
+        if raw is None:
+            return self._error_snapshot(error)
 
         return self._make_snapshot(
-            balance_usd=float(wallet),
+            balance_usd=float(raw["wallet_usd"]),
             currency="USD",
             raw_data=raw,
         )

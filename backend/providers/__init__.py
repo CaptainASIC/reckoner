@@ -165,7 +165,7 @@ AI_PROVIDERS = {
         "auth_fields": [
             {"key": "session_cookie", "label": "Session Cookie", "placeholder": "Paste cookie string", "secret": True},
         ],
-        "auth_help": "Copy session cookies from civitai.com → DevTools → Application → Cookies",
+        "auth_help": "Copy session cookies from civitai.com or civitai.red → DevTools → Application → Cookies",
         "tier": 2,
         "refresh_interval": 1800,
     },

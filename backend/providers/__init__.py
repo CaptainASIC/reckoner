@@ -18,6 +18,7 @@ from providers.warp import WarpProvider
 from providers.plaud import PlaudProvider
 from providers.gemini import GeminiProvider
 from providers.civitai import CivitAIProvider
+from providers.orcarouter import OrcaRouterProvider
 
 # Cloud Providers
 from providers.railway import RailwayProvider
@@ -168,6 +169,18 @@ AI_PROVIDERS = {
         "tier": 2,
         "refresh_interval": 1800,
     },
+    "orcarouter": {
+        "class": OrcaRouterProvider,
+        "name": "OrcaRouter",
+        "category": "ai",
+        "auth_type": "api_key",
+        "auth_fields": [
+            {"key": "api_key", "label": "API Key", "placeholder": "Paste Orca API key", "secret": True},
+        ],
+        "auth_help": "Create an Orca API key on orcarouter.ai and paste it here",
+        "tier": 1,
+        "refresh_interval": 300,
+    },
 }
 
 # ─── Cloud Provider Registry
@@ -298,6 +311,7 @@ __all__ = [
     "PlaudProvider",
     "GeminiProvider",
     "CivitAIProvider",
+    "OrcaRouterProvider",
     # Cloud
     "RailwayProvider",
     "VercelProvider",

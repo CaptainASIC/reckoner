@@ -235,7 +235,7 @@ Click the ⚙️ icon on any provider card to configure credentials directly in 
 ### CivitAI
 CivitAI is one provider. It reads both [civitai.com](https://civitai.com) and [civitai.red](https://civitai.red), and the dashboard shows the two sites separately.
 
-1. Log in to [civitai.com](https://civitai.com)
+1. Log in to [civitai.com](https://civitai.com) or [civitai.red](https://civitai.red)
 2. Open DevTools (F12) → Application → Cookies
 3. Copy the full Cookie header string (at minimum the `__Secure-civitai-token` cookie)
 4. Set `CIVITAI_SESSION_COOKIE`
